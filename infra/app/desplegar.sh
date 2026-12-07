@@ -15,6 +15,8 @@ sudo mysql -e "DROP USER IF EXISTS ''@'localhost'; DROP DATABASE IF EXISTS test;
 if ! sudo mysql -e 'USE gymnebula' 2>/dev/null; then
   sudo mysql < api/setup.sql
 fi
+# El hash scrypt (V7) ocupa ~104 caracteres; en despliegues antiguos la columna era VARCHAR(64).
+sudo mysql gymnebula -e "ALTER TABLE usuarios MODIFY password VARCHAR(255) NOT NULL;"
 sudo mysql < api/setup-usuario.sql
 
 echo "== 2. Node.js $NODE_VER (binario oficial, verificado con SHA256) =="
@@ -43,7 +45,17 @@ sudo chown -R root:gymnebula /opt/gymnebula
 sudo find /opt/gymnebula -type d -exec chmod 750 {} +
 sudo find /opt/gymnebula -type f -exec chmod 640 {} +
 
-echo "== 4. Servicio systemd =="
+echo "== 4. Secretos fuera del código (V8): /etc/gymnebula/api.env =="
+sudo mkdir -p /etc/gymnebula
+# Se genera UNA vez un JWT_SECRET aleatorio y queda fuera de Git. Si el fichero ya existe, no se toca.
+if [ ! -f /etc/gymnebula/api.env ]; then
+  JWT=$(openssl rand -hex 32)
+  printf 'JWT_SECRET=%s\nDB_PASSWORD=%s\n' "$JWT" "GymNeb2026!" | sudo tee /etc/gymnebula/api.env >/dev/null
+fi
+sudo chown root:gymnebula /etc/gymnebula/api.env
+sudo chmod 640 /etc/gymnebula/api.env
+
+echo "== 5. Servicio systemd =="
 sudo install -m 644 infra/app/gymnebula-api.service /etc/systemd/system/gymnebula-api.service
 sudo systemctl daemon-reload
 sudo systemctl enable gymnebula-api
