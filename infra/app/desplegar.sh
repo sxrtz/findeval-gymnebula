@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Despliegue de la capa app: MariaDB + Node.js LTS oficial + API como servicio systemd.
+# Uso (en app, desde la copia del fork):  bash ~/gymnebula/infra/app/desplegar.sh
+# Es idempotente: se puede volver a lanzar para actualizar el código.
+set -euo pipefail
+cd "$(dirname "$0")/../.."          # raíz del repositorio
+NODE_VER=v26.14.0                   # Node 26 "Lithium", LTS activa (dic 2026)
+
+echo "== 1. MariaDB =="
+sudo apt-get update -q
+sudo apt-get install -y -q mariadb-server rsync
+sudo install -m 644 infra/app/60-gymnebula.cnf /etc/mysql/mariadb.conf.d/60-gymnebula.cnf
+sudo systemctl restart mariadb
+sudo mysql -e "DROP USER IF EXISTS ''@'localhost'; DROP DATABASE IF EXISTS test;"
+if ! sudo mysql -e 'USE gymnebula' 2>/dev/null; then
+  sudo mysql < api/setup.sql
+fi
+sudo mysql < api/setup-usuario.sql
+
+echo "== 2. Node.js $NODE_VER (binario oficial, verificado con SHA256) =="
+if ! /usr/local/bin/node -v 2>/dev/null | grep -qx "$NODE_VER"; then
+  (
+    tmp=$(mktemp -d); cd "$tmp"
+    f="node-$NODE_VER-linux-x64.tar.xz"
+    curl -fsSLO "https://nodejs.org/dist/$NODE_VER/$f"
+    curl -fsSL "https://nodejs.org/dist/$NODE_VER/SHASUMS256.txt" | grep " $f\$" | sha256sum -c -
+    sudo rm -rf /usr/local/lib/nodejs && sudo mkdir -p /usr/local/lib/nodejs
+    sudo tar -xJf "$f" -C /usr/local/lib/nodejs --strip-components=1
+    sudo ln -sf /usr/local/lib/nodejs/bin/node /usr/local/lib/nodejs/bin/npm /usr/local/lib/nodejs/bin/npx /usr/local/bin/
+    rm -rf "$tmp"
+  )
+fi
+node -v
+
+echo "== 3. Usuario de servicio y código en /opt/gymnebula =="
+id gymnebula >/dev/null 2>&1 || sudo useradd --system --no-create-home --shell /usr/sbin/nologin gymnebula
+sudo mkdir -p /opt/gymnebula/api
+sudo rsync -a --delete --exclude node_modules --exclude tests --exclude coverage --exclude '*.sql' --exclude README.md api/ /opt/gymnebula/api/
+# Solo dependencias de producción, exactamente las del lockfile, sin ejecutar scripts de instalación
+(cd /opt/gymnebula/api && sudo npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+# El código es de root y el servicio solo puede leerlo: si comprometen la API no puede modificarse a sí misma
+sudo chown -R root:gymnebula /opt/gymnebula
+sudo find /opt/gymnebula -type d -exec chmod 750 {} +
+sudo find /opt/gymnebula -type f -exec chmod 640 {} +
+
+echo "== 4. Servicio systemd =="
+sudo install -m 644 infra/app/gymnebula-api.service /etc/systemd/system/gymnebula-api.service
+sudo systemctl daemon-reload
+sudo systemctl enable gymnebula-api
+sudo systemctl restart gymnebula-api
+sleep 2
+systemctl --no-pager --lines=0 status gymnebula-api
+echo "== Prueba local =="
+curl -s http://127.0.0.1:3000/api/salud; echo
