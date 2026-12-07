@@ -88,7 +88,8 @@ firewall de la máquina. Menos piezas = cambios en directo más rápidos y segur
 ### app — `infra/app/desplegar.sh`
 - **MariaDB 10.11** (paquete de Ubuntu, con parches de seguridad de la distribución), configurada en
   `infra/app/60-gymnebula.cnf`: `bind-address = 127.0.0.1`, `skip-name-resolve`, `local-infile = 0`.
-  Se borran usuario anónimo y BD `test`. La API usa el usuario `gymnebula` con solo SELECT e INSERT.
+  Se borran usuario anónimo y BD `test`. La API usa el usuario `gymnebula` con solo SELECT, INSERT y
+  UPDATE sobre la columna `password` (para migrar los hashes MD5 antiguos a scrypt; no puede borrar ni alterar tablas).
 - **Node.js 26 LTS** desde el binario oficial de nodejs.org, **verificado con su SHA256** antes de
   instalarlo (el `nodejs` de Ubuntu 24.04 es la 18, ya sin soporte de Node).
 - **Código en `/opt/gymnebula/api`, propiedad de root** y solo legible por el grupo del servicio: si
@@ -117,8 +118,8 @@ Nginx 1.24 (Ubuntu) escuchando **solo en 192.168.50.10** (nunca en interna ni ge
 Certificado autofirmado (CN gymnebula.lab, SAN IP 192.168.50.10): en el laboratorio no hay DNS
 público, así que no se puede usar una CA pública como Let's Encrypt.
 
-Pendiente conocido: la CSP lleva `'unsafe-inline'` en scripts porque el front usa `onclick=""`;
-se quitará al corregir el front en el fork.
+Tras la auditoría, el front ya no tiene JavaScript en línea, así que la CSP usa `script-src 'self'`
+(sin `'unsafe-inline'`): un XSS no podría ejecutar un script inyectado.
 
 Probado en local antes de subirlo (Nginx 1.24 + Node 26 + MariaDB 10.11): 80->301, cabeceras
 presentes, `/api/clases` vía proxy, `/api/admin/` 404, PUT 405, `.git` 404, login 429 a partir del
@@ -175,7 +176,7 @@ argument` para la API y MariaDB: el proceso principal sí muere, como confirma e
 | **VM web caída** | Sin servicio público | Datos, panel y administración | Desde admin no hay ping ni SSH a 10.0.99.10 | Arrancar la VM. web no guarda estado: si se pierde se rehace con `infra/web/desplegar.sh` (idempotente) |
 | **API (Node) muere** | El front carga pero `/api` da **502** | BD; el panel carga pero su login también falla (las dos escuchas son el mismo proceso) | `systemctl status gymnebula-api`; en el error log de Nginx, `connect() failed (111: Connection refused) while connecting to upstream` (se ve en la captura 32, de cuando la API aún no estaba arrancada) | `Restart=on-failure` con `RestartSec=3`: vuelve sola a los 3 s **(probado, 34a: HTTP 000 a 1 s en las dos escuchas y 200 a 6 s, reinicios = 1)** |
 | **Excepción en una ruta** | 500 en esa petición | Todo lo demás | Log del servicio | Antes una promesa rechazada **tumbaba Node** (`docs/evidencias/caida-por-promesa-rechazada.txt`). Ahora `asyncHandler` la manda al manejador de errores **(probado: test "robustez ante errores")** |
-| **MariaDB muere de golpe** | Cada petición con datos da **500** y, por V5, el error lleva la pila (`connect ECONNREFUSED 127.0.0.1:3306` y rutas del servidor) | La API sigue viva y el front carga | Hasta ahora **no se detectaba**: `/api/salud` seguía diciendo `ok: true` con la BD caída **(probado)**. Se añadió `/api/admin/salud`, que hace `SELECT 1` y da 503 | `mariadb.service` trae `Restart=on-abnormal` con 5 s **(probado, 34a/34b)**: a 1 s la API da 500 y `/api/admin/salud` 503; a los 5 s systemd reinicia MariaDB y, **por `Requires=`, para y vuelve a arrancar también la API** (en el journal: `Stopping gymnebula-api` justo tras `Scheduled restart job` de mariadb; la API cambia de PID con reinicios = 0). A los 13 s todo da 200. Sin el reinicio arrastrado, el pool de mysql2 también se habría reconectado solo (probado en local) |
+| **MariaDB muere de golpe** | Cada petición con datos da **500** con un mensaje genérico (tras corregir V5 ya no se filtra la pila) | La API sigue viva y el front carga | Hasta ahora **no se detectaba**: `/api/salud` seguía diciendo `ok: true` con la BD caída **(probado)**. Se añadió `/api/admin/salud`, que hace `SELECT 1` y da 503 | `mariadb.service` trae `Restart=on-abnormal` con 5 s **(probado, 34a/34b)**: a 1 s la API da 500 y `/api/admin/salud` 503; a los 5 s systemd reinicia MariaDB y, **por `Requires=`, para y vuelve a arrancar también la API** (en el journal: `Stopping gymnebula-api` justo tras `Scheduled restart job` de mariadb; la API cambia de PID con reinicios = 0). A los 13 s todo da 200. Sin el reinicio arrastrado, el pool de mysql2 también se habría reconectado solo (probado en local) |
 | **`systemctl stop mariadb`** (parada a mano) | **502** en lugar de 500 | Front | Igual que arriba | Por `Requires=mariadb.service`, systemd para también la API. Al volver a arrancar MariaDB hay que arrancar la API (`systemctl start gymnebula-api`); al encender la VM arrancan las dos en orden (`After=`) |
 | **VM app caída** | Front sí, pero toda la API da 502/504; panel inaccesible | web, admin | 502 en web; sin ping desde admin | Es el **punto único de fallo y donde viven los datos**. Mitigación: snapshots y copias `mysqldump` periódicas guardadas en admin (propuesta, ver abajo) |
 | **Segmento interna caído** | 502/504 en `/api` | Panel y SSH (van por gestión) | Errores de upstream en el log de Nginx | Revisar la red en VMware |
@@ -189,7 +190,7 @@ argument` para la API y MariaDB: el proceso principal sí muere, como confirma e
 - **web:** contenida (requisito 7). Solo puede hablar con app:3000, donde no existen rutas de administración;
   no llega a MariaDB, ni al panel (8443), ni a SSH de app. Lo demuestran las capturas 17, 19 y 30.
 - **app:** es la pieza crítica. El atacante leería la BD, pero la cuenta de la aplicación solo tiene
-  `SELECT, INSERT` (no puede borrar ni modificar), el código es de root y el servicio no puede reescribirlo,
+  `SELECT, INSERT` y solo `UPDATE(password)` (no puede borrar ni alterar tablas), el código es de root y el servicio no puede reescribirlo,
   y, una vez quitada la salida TEMPORAL por NAT, el firewall de salida de app solo deja tráfico ya establecido
   (no puede abrir conexiones nuevas hacia fuera).
 - **admin:** tiene la clave SSH y la CA, así que quien la controle administra todo. Por eso admin no expone
