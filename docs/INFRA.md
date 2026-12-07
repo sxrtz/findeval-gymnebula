@@ -12,6 +12,8 @@ Tres VMs en VMware Workstation Pro sobre el PC del alumno. El PC hace de cliente
 
 ## Redes
 
+![Esquema de red de GymNebula: máquinas, redes, IPs, puertos y flujos permitidos](esquema-red.png)
+
 | Red | Tipo en VMware | Subred | Miembros |
 |---|---|---|---|
 | externa ("Internet") | VMnet3, solo host, sin DHCP | 192.168.50.0/24 | PC .1, web .10 |
