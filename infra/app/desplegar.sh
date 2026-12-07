@@ -51,4 +51,5 @@ sudo systemctl restart gymnebula-api
 sleep 2
 systemctl --no-pager --lines=0 status gymnebula-api
 echo "== Prueba local =="
-curl -s http://127.0.0.1:3000/api/salud; echo
+curl -s http://10.0.20.20:3000/api/salud; echo "   <- API pública (10.0.20.20:3000)"
+curl -s http://127.0.0.1:3001/api/salud; echo "   <- API de administración (127.0.0.1:3001)"

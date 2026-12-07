@@ -13,9 +13,13 @@ const asyncHandler = fn => (req, res, next) => Promise.resolve(fn(req, res, next
 
 // Crea la app Express SIN ponerla a escuchar, para poder probarla con Supertest.
 // db: pool de mysql2/promise (o un doble de pruebas con .query); config: el de config.js
-function crearApp({ db, config }) {
+// rutas: 'todas' (desarrollo y tests), 'publicas' (lo que ve Nginx de web, SIN /api/admin)
+//        o 'admin' (solo login y /api/admin, para el panel que se sirve por la red de gestión)
+function crearApp({ db, config, rutas = 'todas' }) {
   const CONFIG = config;
   const app = express();
+  const pub = express.Router();   // rutas de la web pública
+  const adm = express.Router();   // rutas de administración
 
   // Política de peticiones cruzadas: el frontend y la API viven en hosts distintos
   app.use((req, res, next) => {
@@ -46,7 +50,7 @@ function crearApp({ db, config }) {
   app.get('/api/salud', (req, res) => res.json({ ok: true, servicio: 'gymnebula-api' }));
 
   // Registro de clientes nuevos desde la app
-  app.post('/api/registro', asyncHandler(async (req, res) => {
+  pub.post('/api/registro', asyncHandler(async (req, res) => {
     const { email, password, nombre, role } = req.body || {};
     if (!email || !password) return res.status(400).json({ error: 'Faltan email o password' });
     const [existe] = await db.query('SELECT id FROM usuarios WHERE email = ?', [email]);
@@ -67,18 +71,18 @@ function crearApp({ db, config }) {
     res.json({ token, usuario: { id: u.id, nombre: u.nombre, role: u.role } });
   }));
 
-  app.get('/api/clases', asyncHandler(async (req, res) => {
+  pub.get('/api/clases', asyncHandler(async (req, res) => {
     const [clases] = await db.query('SELECT id, nombre, aforo, plazas_libres, horario FROM clases ORDER BY horario');
     res.json(clases);
   }));
 
-  app.post('/api/reservar', auth, asyncHandler(async (req, res) => {
+  pub.post('/api/reservar', auth, asyncHandler(async (req, res) => {
     const claseId = Number(req.body && req.body.clase_id);
     const [ok] = await db.query('INSERT INTO reservas (usuario_id, clase_id) VALUES (?,?)', [req.user.sub, claseId]);
     res.status(201).json({ id: ok.insertId });
   }));
 
-  app.get('/api/reservas/:id', auth, asyncHandler(async (req, res) => {
+  pub.get('/api/reservas/:id', auth, asyncHandler(async (req, res) => {
     const [filas] = await db.query(
       'SELECT r.id, r.clase_id, c.nombre, c.horario, r.usuario_id, u.email FROM reservas r ' +
       'JOIN clases c ON c.id = r.clase_id JOIN usuarios u ON u.id = r.usuario_id WHERE r.id = ?',
@@ -89,16 +93,19 @@ function crearApp({ db, config }) {
   }));
 
   // Diploma personalizado para la pared del gimnasio
-  app.get('/api/diploma', (req, res) => {
+  pub.get('/api/diploma', (req, res) => {
     const texto = String(req.query.texto || '');
     const plantilla = '<h2>Diploma ' + texto + '</h2><p>Emitido por GymNebula</p>';
     res.type('html').send(ejs.render(plantilla, {}));
   });
 
-  app.get('/api/admin/ingresos', auth, (req, res) => {
+  adm.get('/api/admin/ingresos', auth, (req, res) => {
     if (req.user.role !== 'admin') return res.status(403).json({ error: 'Requiere administrador' });
     res.json({ mes: 'noviembre', cuotas: 18450, reservasPremium: 214 });
   });
+
+  if (rutas !== 'admin') app.use(pub);
+  if (rutas !== 'publicas') app.use(adm);
 
   // Middleware de errores: Express solo lo usa si va DESPUÉS de las rutas
   // Muestra la pila de errores al cliente para depurar rápido
