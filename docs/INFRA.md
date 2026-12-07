@@ -153,6 +153,11 @@ certificado bueno -> panel, login de admin e ingresos; rutas públicas a través
 - Hallazgo al preparar las pruebas: los timeouts estaban solo en el server de 443, así que el de 80
   esperaba los 60 s por defecto a una conexión muda. Se movieron al nivel http (`nginx-global.conf`):
   ahora ambos puertos cortan a los 10 s.
+- **Resultado en las VMs (capturas 31 y 32):** todas las pruebas OK. Los 8 logins dan `401` seis veces
+  (1 + ráfaga de 5) y después `429`; TLS 1.1 rechazado con `alert protocol version` (alerta 70); TLS 1.2
+  negocia `ECDHE-RSA-AES256-GCM-SHA384` y TLS 1.3 `TLS_AES_256_GCM_SHA384`; las conexiones mudas se cortan
+  a los 10 s en 80 y 443 y quedan en el access log como `400` sin petición; el error log registra el 413
+  (`client intended to send too large body`) y el 429 (`limiting requests ... zone "login"`).
 
 ## Análisis de fallos (requisito 10)
 
@@ -165,7 +170,7 @@ muestra el estado de systemd y los códigos HTTP antes, a 1 s y tras la recupera
 |---|---|---|---|---|
 | **Nginx de web muere** | La web no carga (conexión rechazada) | API, BD, panel y SSH | `systemctl status nginx`, journal | El `nginx.service` de Ubuntu **no trae `Restart=`**: se quedaba caído. Se añadió un drop-in (`infra/comun/nginx-reinicio.conf`) y ahora systemd lo levanta a los 3 s |
 | **VM web caída** | Sin servicio público | Datos, panel y administración | Desde admin no hay ping ni SSH a 10.0.99.10 | Arrancar la VM. web no guarda estado: si se pierde se rehace con `infra/web/desplegar.sh` (idempotente) |
-| **API (Node) muere** | El front carga pero `/api` da **502** | BD; el panel carga pero su login también falla (las dos escuchas son el mismo proceso) | `systemctl status gymnebula-api`, 502 en el log de Nginx | `Restart=on-failure` con `RestartSec=3`: vuelve sola a los 3 s |
+| **API (Node) muere** | El front carga pero `/api` da **502** | BD; el panel carga pero su login también falla (las dos escuchas son el mismo proceso) | `systemctl status gymnebula-api`; en el error log de Nginx, `connect() failed (111: Connection refused) while connecting to upstream` (se ve en la captura 32, de cuando la API aún no estaba arrancada) | `Restart=on-failure` con `RestartSec=3`: vuelve sola a los 3 s |
 | **Excepción en una ruta** | 500 en esa petición | Todo lo demás | Log del servicio | Antes una promesa rechazada **tumbaba Node** (`docs/evidencias/caida-por-promesa-rechazada.txt`). Ahora `asyncHandler` la manda al manejador de errores **(probado: test "robustez ante errores")** |
 | **MariaDB muere de golpe** | Cada petición con datos da **500** y, por V5, el error lleva la pila (`connect ECONNREFUSED 127.0.0.1:3306` y rutas del servidor) | La API sigue viva y el front carga | Hasta ahora **no se detectaba**: `/api/salud` seguía diciendo `ok: true` con la BD caída **(probado)**. Se añadió `/api/admin/salud`, que hace `SELECT 1` y da 503 | `mariadb.service` trae `Restart=on-abnormal` con 5 s. El pool de mysql2 se reconecta solo, sin reiniciar la API **(probado en local con MariaDB 10.11: 500 con la BD caída y 200 en cuanto vuelve)** |
 | **`systemctl stop mariadb`** (parada a mano) | **502** en lugar de 500 | Front | Igual que arriba | Por `Requires=mariadb.service`, systemd para también la API. Al volver a arrancar MariaDB hay que arrancar la API (`systemctl start gymnebula-api`); al encender la VM arrancan las dos en orden (`After=`) |
