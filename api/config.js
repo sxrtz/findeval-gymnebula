@@ -1,4 +1,3 @@
-<?php
 // Configuración de la aplicación — GymNebula (API)
 module.exports = {
   JWT_SECRET: 'gyb-2026-jwt-secret-951',
