@@ -10,11 +10,9 @@
     "test:cobertura": "jest --coverage"
   },
   "dependencies": {
-    "cookie-parser": "1.4.6",
-    "ejs": "3.1.6",
-    "express": "4.17.1",
-    "jsonwebtoken": "8.5.1",
-    "mysql2": "2.3.3"
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.11.5"
   },
   "devDependencies": {
     "jest": "^30.5.2",
