@@ -99,6 +99,19 @@ function crearApp({ db, config, rutas = 'todas' }) {
     res.type('html').send(ejs.render(plantilla, {}));
   });
 
+  // Comprobación de la BD para monitorizar (análisis de fallos): /api/salud solo dice que Node vive,
+  // aunque MariaDB esté caída. Va en las rutas de admin, así que solo existe en 127.0.0.1:3001 y en el
+  // panel (red de gestión + certificado de cliente); desde web no se ve el estado interno.
+  // No devuelve el error de la BD, solo si responde o no.
+  adm.get('/api/admin/salud', async (req, res) => {
+    try {
+      await db.query('SELECT 1');
+      res.json({ ok: true, bd: 'ok' });
+    } catch (e) {
+      res.status(503).json({ ok: false, bd: 'sin conexión' });
+    }
+  });
+
   adm.get('/api/admin/ingresos', auth, (req, res) => {
     if (req.user.role !== 'admin') return res.status(403).json({ error: 'Requiere administrador' });
     res.json({ mes: 'noviembre', cuotas: 18450, reservasPremium: 214 });

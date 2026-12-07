@@ -32,8 +32,8 @@ y `server.js` solo hace `listen`. Así los tests inyectan una BD simulada y un s
   comportamiento seguro (V1–V7 de `VULNERABILIDADES.md`). Hoy fallan a propósito. Al corregir cada
   vulnerabilidad se cambian a `test` y quedan como regresión.
 
-Resultado actual: 38 tests en verde y 4 saltados sin BD (incluye `separacion-admin.test.js`, que comprueba que la API pública no expone `/api/admin` y la de administración solo expone login y `/api/admin`); los 4 de BD real también en verde con
-MariaDB 10.11. Cobertura de `app.js`: 100 % de líneas y funciones, 89 % de ramas.
+Resultado actual: 40 tests en verde y 4 saltados sin BD (incluye `separacion-admin.test.js`, que comprueba que la API pública no expone `/api/admin` y la de administración solo expone login, `/api/admin` y `/api/admin/salud`, que da 503 sin detalles si la BD no responde); los 4 de BD real también en verde con
+MariaDB 10.11. Cobertura de `app.js`: 100 % de líneas y funciones, 90 % de ramas.
 
 ## Qué NO cubre
 
