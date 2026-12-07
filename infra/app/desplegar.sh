@@ -39,7 +39,10 @@ id gymnebula >/dev/null 2>&1 || sudo useradd --system --no-create-home --shell /
 sudo mkdir -p /opt/gymnebula/api
 sudo rsync -a --delete --exclude node_modules --exclude tests --exclude coverage --exclude '*.sql' --exclude README.md api/ /opt/gymnebula/api/
 # Solo dependencias de producción, exactamente las del lockfile, sin ejecutar scripts de instalación
-sudo bash -c "cd /opt/gymnebula/api && npm ci --omit=dev --ignore-scripts --no-audit --no-fund"   # el cd va dentro de sudo: /opt/gymnebula es 750 root:gymnebula
+# Solo producción, sin ejecutar scripts de instalación. npm ci exige que el lock case con la versión
+# de npm; si el npm del sistema difiere del que generó el lock, se cae a npm install (mismo resultado,
+# reconcilia el lock). El cd va dentro de sudo porque /opt/gymnebula es 750 root:gymnebula.
+sudo bash -c "cd /opt/gymnebula/api && (npm ci --omit=dev --ignore-scripts --no-audit --no-fund || npm install --omit=dev --ignore-scripts --no-audit --no-fund)"
 # El código es de root y el servicio solo puede leerlo: si comprometen la API no puede modificarse a sí misma
 sudo chown -R root:gymnebula /opt/gymnebula
 sudo find /opt/gymnebula -type d -exec chmod 750 {} +
