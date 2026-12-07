@@ -75,3 +75,49 @@ renombran por su función (`externa`, `interna`, `gestion`).
 (la clave ed25519 vive únicamente en admin), sin root, `AllowUsers sergio@10.0.99.5`, sin reenvío
 de puertos (para que SSH no sirva de túnel que se salte el firewall) y límites de intentos.
 El nombre `10-` hace que se lea antes que `50-cloud-init.conf`, que trae `PasswordAuthentication yes`.
+
+## Despliegue de la aplicación (sin Docker)
+
+**Decisión: sin Docker** (requisito 9). Son solo dos servicios (API y MariaDB) en una VM dedicada:
+un contenedor no añade aislamiento que no den ya la VM, el usuario de sistema y el bastionado de
+systemd, y obligaría a gestionar que Docker inserta sus propias reglas de red por delante del
+firewall de la máquina. Menos piezas = cambios en directo más rápidos y seguros.
+
+### app — `infra/app/desplegar.sh`
+- **MariaDB 10.11** (paquete de Ubuntu, con parches de seguridad de la distribución), configurada en
+  `infra/app/60-gymnebula.cnf`: `bind-address = 127.0.0.1`, `skip-name-resolve`, `local-infile = 0`.
+  Se borran usuario anónimo y BD `test`. La API usa el usuario `gymnebula` con solo SELECT e INSERT.
+- **Node.js 26 LTS** desde el binario oficial de nodejs.org, **verificado con su SHA256** antes de
+  instalarlo (el `nodejs` de Ubuntu 24.04 es la 18, ya sin soporte de Node).
+- **Código en `/opt/gymnebula/api`, propiedad de root** y solo legible por el grupo del servicio: si
+  comprometen la API no puede modificar su propio código. Dependencias con `npm ci --omit=dev
+  --ignore-scripts` (exactamente el lockfile, sin herramientas de test, sin ejecutar scripts).
+- **Servicio systemd `gymnebula-api`** (`infra/app/gymnebula-api.service`) con usuario de sistema
+  `gymnebula` sin shell, `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, sin capabilities.
+  Se reinicia solo si falla.
+
+### web — `infra/web/desplegar.sh`
+Nginx 1.24 (Ubuntu) escuchando **solo en 192.168.50.10** (nunca en interna ni gestión):
+
+| Control (checklist de bastionado) | Cómo |
+|---|---|
+| Información expuesta | `server_tokens off`; se oculta `X-Powered-By` de Express |
+| Índices | `autoindex off`; ficheros ocultos (`.git`, `.env`) devuelven 404 |
+| Métodos | Solo GET, HEAD y POST; el resto 405 |
+| Timeouts | cabecera/cuerpo/envío 10 s, keepalive 15 s, proxy 5/15 s (slowloris) |
+| Tamaños | `client_max_body_size 16k` (413 si se supera) |
+| Cabeceras de seguridad | HSTS, CSP, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy |
+| TLS | Solo TLS 1.2 y 1.3; HTTP (80) solo redirige a HTTPS |
+| Fuerza bruta | `/api/login` limitado a 5/min por IP (429) |
+| Administración | `/api/admin/` devuelve 404 desde la red externa |
+| Logs | access y error propios del sitio en `/var/log/nginx/gymnebula.*` |
+
+Certificado autofirmado (CN gymnebula.lab, SAN IP 192.168.50.10): en el laboratorio no hay DNS
+público, así que no se puede usar una CA pública como Let's Encrypt.
+
+Pendiente conocido: la CSP lleva `'unsafe-inline'` en scripts porque el front usa `onclick=""`;
+se quitará al corregir el front en el fork.
+
+Probado en local antes de subirlo (Nginx 1.24 + Node 26 + MariaDB 10.11): 80->301, cabeceras
+presentes, `/api/clases` vía proxy, `/api/admin/` 404, PUT 405, `.git` 404, login 429 a partir del
+7.º intento, TLS 1.1 rechazado, cuerpo de 40 KB -> 413.

@@ -1,0 +1,35 @@
+# Servicio systemd de la API — se instala como /etc/systemd/system/gymnebula-api.service
+[Unit]
+Description=GymNebula API (Node/Express)
+After=network-online.target mariadb.service
+Wants=network-online.target
+Requires=mariadb.service
+
+[Service]
+Type=simple
+# Usuario de sistema sin shell ni home: si comprometen la API no es root ni sergio
+User=gymnebula
+Group=gymnebula
+WorkingDirectory=/opt/gymnebula/api
+Environment=NODE_ENV=production
+ExecStart=/usr/local/bin/node server.js
+Restart=on-failure
+RestartSec=3
+
+# Bastionado: el proceso no puede escalar privilegios ni escribir en el sistema
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

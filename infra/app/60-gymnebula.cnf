@@ -1,0 +1,8 @@
+# MariaDB de GymNebula — se instala como /etc/mysql/mariadb.conf.d/60-gymnebula.cnf
+[mysqld]
+# Solo escucha en la propia máquina: la única que la usa es la API (misma VM). Ni web ni nadie más.
+bind-address      = 127.0.0.1
+# Sin resolución DNS de clientes (más rápido y sin depender de un DNS que no existe en la red interna)
+skip-name-resolve
+# Impide LOAD DATA LOCAL INFILE (lectura de ficheros del cliente desde SQL)
+local-infile      = 0
