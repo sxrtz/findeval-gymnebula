@@ -22,4 +22,4 @@ function token(payload, opciones = { expiresIn: '1h' }, secreto = CONFIG_TEST.JW
 const LUCIA = { sub: 1, email: 'lucia@demo.cloud', nombre: 'Lucía Ferrer', role: 'cliente' };
 const MARTA = { sub: 2, email: 'marta@demo.cloud', nombre: 'Marta Ibáñez', role: 'admin' };
 
-module.exports = { CONFIG_TEST, crearBdFalsa, filas, crearAppTest, token, LUCIA, MARTA, HASH };
+module.exports = { CONFIG_TEST, crearApp, crearBdFalsa, filas, crearAppTest, token, LUCIA, MARTA, HASH };

@@ -53,7 +53,7 @@ describeBd('API + MySQL real', () => {
   });
 
   test('registrar dos veces el mismo email -> 409', async () => {
-    const r = await request(app).post('/api/registro').send({ email: 'lucia@demo.cloud', password: 'x' });
+    const r = await request(app).post('/api/registro').send({ email: 'lucia@demo.cloud', password: 'ClaveSegura1' });
     expect(r.status).toBe(409);
   });
 });

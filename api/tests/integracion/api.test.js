@@ -25,24 +25,40 @@ describe('POST /api/registro', () => {
 
   test('409 si el email ya existe', async () => {
     db.query.mockResolvedValueOnce(filas([{ id: 1 }]));
-    const r = await request(app).post('/api/registro').send({ email: 'lucia@demo.cloud', password: 'x' });
+    const r = await request(app).post('/api/registro').send({ email: 'lucia@demo.cloud', password: 'ClaveSegura1' });
     expect(r.status).toBe(409);
   });
 
-  test('201 y guarda la contraseña hasheada (nunca en claro) con rol cliente', async () => {
+  test('400 si la contraseña es demasiado corta (política de contraseñas, V12)', async () => {
+    const r = await request(app).post('/api/registro').send({ email: 'nuevo@demo.cloud', password: 'corta' });
+    expect(r.status).toBe(400);
+    expect(db.query).not.toHaveBeenCalled();
+  });
+
+  test('400 si el email no tiene formato válido (V13)', async () => {
+    const r = await request(app).post('/api/registro').send({ email: 'esto-no-es-email', password: 'ClaveSegura1' });
+    expect(r.status).toBe(400);
+    expect(db.query).not.toHaveBeenCalled();
+  });
+
+  test('201 y guarda la contraseña con scrypt (no en claro ni en MD5) y rol cliente', async () => {
     db.query.mockResolvedValueOnce(filas([])).mockResolvedValueOnce(filas({ insertId: 9 }));
     const r = await request(app).post('/api/registro')
-      .send({ email: 'nuevo@demo.cloud', password: 'clave1', nombre: 'Nuevo' });
+      .send({ email: 'nuevo@demo.cloud', password: 'ClaveSegura1', nombre: 'Nuevo' });
     expect(r.status).toBe(201);
     const [sql, params] = db.query.mock.calls[1];
     expect(sql).toMatch(/INSERT INTO usuarios/);
-    expect(params).toEqual(['nuevo@demo.cloud', HASH('clave1'), 'Nuevo', 'cliente']);
+    expect(params[0]).toBe('nuevo@demo.cloud');
+    expect(params[1]).toMatch(/^scrypt\$[0-9a-f]+\$[0-9a-f]+$/);   // scrypt con sal, no texto ni MD5
+    expect(params[1]).not.toContain('ClaveSegura1');
+    expect(params[1]).not.toBe(HASH('ClaveSegura1'));
+    expect(params[3]).toBe('cliente');
   });
 
-  test('usa consultas parametrizadas (el email no se concatena en el SQL)', async () => {
-    db.query.mockResolvedValueOnce(filas([{ id: 1 }]));
+  test('login usa consultas parametrizadas (el email no se concatena en el SQL)', async () => {
+    db.query.mockResolvedValueOnce(filas([]));
     const email = "x' OR '1'='1";
-    await request(app).post('/api/registro').send({ email, password: 'x' });
+    await request(app).post('/api/login').send({ email, password: 'loquesea' });
     const [sql, params] = db.query.mock.calls[0];
     expect(sql).not.toContain(email);
     expect(params).toEqual([email]);
