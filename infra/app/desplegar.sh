@@ -8,7 +8,7 @@ NODE_VER=v26.14.0                   # Node 26 "Lithium", LTS activa (dic 2026)
 
 echo "== 1. MariaDB =="
 sudo apt-get update -q
-sudo apt-get install -y -q mariadb-server rsync
+sudo apt-get install -y -q mariadb-server rsync libatomic1   # libatomic1: la necesita el binario oficial de Node 26
 sudo install -m 644 infra/app/60-gymnebula.cnf /etc/mysql/mariadb.conf.d/60-gymnebula.cnf
 sudo systemctl restart mariadb
 sudo mysql -e "DROP USER IF EXISTS ''@'localhost'; DROP DATABASE IF EXISTS test;"
