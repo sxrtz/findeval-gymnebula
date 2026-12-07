@@ -33,4 +33,24 @@ describe('separación de rutas pública / administración', () => {
     const r = await request(app).get('/api/admin/ingresos').set('Authorization', 'Bearer ' + login.body.token);
     expect(r.status).toBe(200);
   });
+
+  test("rutas 'admin': /api/admin/salud comprueba la BD (200 si responde, 503 sin detalles si no)", async () => {
+    const db = crearBdFalsa();
+    db.query.mockResolvedValueOnce(filas([{ 1: 1 }])).mockRejectedValueOnce(new Error('connect ECONNREFUSED 127.0.0.1:3306'));
+    const app = crearApp({ db, config: CONFIG_TEST, rutas: 'admin' });
+    const bien = await request(app).get('/api/admin/salud');
+    expect(bien.status).toBe(200);
+    expect(bien.body).toEqual({ ok: true, bd: 'ok' });
+    const caida = await request(app).get('/api/admin/salud');
+    expect(caida.status).toBe(503);
+    expect(caida.body).toEqual({ ok: false, bd: 'sin conexión' });
+    expect(JSON.stringify(caida.body)).not.toContain('3306');
+  });
+
+  test("rutas 'publicas': /api/admin/salud no existe (no se filtra el estado interno hacia web)", async () => {
+    const db = crearBdFalsa();
+    const app = crearApp({ db, config: CONFIG_TEST, rutas: 'publicas' });
+    expect((await request(app).get('/api/admin/salud')).status).toBe(404);
+    expect(db.query).not.toHaveBeenCalled();
+  });
 });

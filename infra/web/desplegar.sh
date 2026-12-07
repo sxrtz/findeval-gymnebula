@@ -31,6 +31,8 @@ sudo install -m 644 infra/web/gymnebula-proxy.conf /etc/nginx/snippets/gymnebula
 sudo install -m 644 infra/web/nginx-gymnebula.conf /etc/nginx/sites-available/gymnebula
 sudo ln -sf /etc/nginx/sites-available/gymnebula /etc/nginx/sites-enabled/gymnebula
 sudo rm -f /etc/nginx/sites-enabled/default          # el sitio por defecto escucha en todas las interfaces
+sudo install -D -m 644 infra/comun/nginx-reinicio.conf /etc/systemd/system/nginx.service.d/10-reinicio.conf
+sudo systemctl daemon-reload                         # nginx se reinicia solo si muere
 sudo nginx -t
 sudo systemctl enable nginx
 sudo systemctl restart nginx

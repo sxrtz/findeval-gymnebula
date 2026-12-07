@@ -153,3 +153,48 @@ certificado bueno -> panel, login de admin e ingresos; rutas públicas a través
 - Hallazgo al preparar las pruebas: los timeouts estaban solo en el server de 443, así que el de 80
   esperaba los 60 s por defecto a una conexión muda. Se movieron al nivel http (`nginx-global.conf`):
   ahora ambos puertos cortan a los 10 s.
+
+## Análisis de fallos (requisito 10)
+
+Qué pasa si falla cada pieza, qué ve el usuario, qué sigue en pie y cómo se recupera. Las filas marcadas
+con **(probado)** se han provocado de verdad; el resto es el comportamiento esperado por diseño.
+Prueba en las VMs: `infra/pruebas/fallos.sh` (en web y en app) mata cada servicio con `kill -9` y
+muestra el estado de systemd y los códigos HTTP antes, a 1 s y tras la recuperación.
+
+| Qué falla | Qué ve el usuario | Qué sigue funcionando | Cómo se detecta | Recuperación |
+|---|---|---|---|---|
+| **Nginx de web muere** | La web no carga (conexión rechazada) | API, BD, panel y SSH | `systemctl status nginx`, journal | El `nginx.service` de Ubuntu **no trae `Restart=`**: se quedaba caído. Se añadió un drop-in (`infra/comun/nginx-reinicio.conf`) y ahora systemd lo levanta a los 3 s |
+| **VM web caída** | Sin servicio público | Datos, panel y administración | Desde admin no hay ping ni SSH a 10.0.99.10 | Arrancar la VM. web no guarda estado: si se pierde se rehace con `infra/web/desplegar.sh` (idempotente) |
+| **API (Node) muere** | El front carga pero `/api` da **502** | BD; el panel carga pero su login también falla (las dos escuchas son el mismo proceso) | `systemctl status gymnebula-api`, 502 en el log de Nginx | `Restart=on-failure` con `RestartSec=3`: vuelve sola a los 3 s |
+| **Excepción en una ruta** | 500 en esa petición | Todo lo demás | Log del servicio | Antes una promesa rechazada **tumbaba Node** (`docs/evidencias/caida-por-promesa-rechazada.txt`). Ahora `asyncHandler` la manda al manejador de errores **(probado: test "robustez ante errores")** |
+| **MariaDB muere de golpe** | Cada petición con datos da **500** y, por V5, el error lleva la pila (`connect ECONNREFUSED 127.0.0.1:3306` y rutas del servidor) | La API sigue viva y el front carga | Hasta ahora **no se detectaba**: `/api/salud` seguía diciendo `ok: true` con la BD caída **(probado)**. Se añadió `/api/admin/salud`, que hace `SELECT 1` y da 503 | `mariadb.service` trae `Restart=on-abnormal` con 5 s. El pool de mysql2 se reconecta solo, sin reiniciar la API **(probado en local con MariaDB 10.11: 500 con la BD caída y 200 en cuanto vuelve)** |
+| **`systemctl stop mariadb`** (parada a mano) | **502** en lugar de 500 | Front | Igual que arriba | Por `Requires=mariadb.service`, systemd para también la API. Al volver a arrancar MariaDB hay que arrancar la API (`systemctl start gymnebula-api`); al encender la VM arrancan las dos en orden (`After=`) |
+| **VM app caída** | Front sí, pero toda la API da 502/504; panel inaccesible | web, admin | 502 en web; sin ping desde admin | Es el **punto único de fallo y donde viven los datos**. Mitigación: snapshots y copias `mysqldump` periódicas guardadas en admin (propuesta, ver abajo) |
+| **Segmento interna caído** | 502/504 en `/api` | Panel y SSH (van por gestión) | Errores de upstream en el log de Nginx | Revisar la red en VMware |
+| **Segmento gestión caído** | Nada: el servicio público sigue | Toda la aplicación | No hay SSH ni panel desde admin | Es el precio de aislar la administración: el acceso de emergencia es la consola de VMware |
+| **VM admin perdida** | Nada | Toda la aplicación | — | Se pierden **la única clave SSH y la CA**, y SSH no acepta contraseña: solo quedaría la consola de VMware. Mitigación: copia cifrada y fuera de línea de `~/.ssh` y `~/pki`, y snapshot de admin |
+| **Certificados caducados** | Aviso del navegador (web) o panel rechazado | El resto | Fecha en `openssl x509 -enddate` | Certificado de web y de panel/cliente: 365 días; CA: 730. Se renuevan borrando el fichero y relanzando el script que lo crea |
+| **Disco lleno por logs** | Fallos al escribir (Nginx, MariaDB) | — | `df -h` | Los logs del sitio están en `/var/log/nginx/*.log`, que ya rota el logrotate de Ubuntu; journald limita su propio tamaño |
+| **PC anfitrión caído** | Todo | Nada | — | Limitación del laboratorio: las tres VMs están en el mismo equipo. En producción irían en hosts distintos |
+
+### Fallos de seguridad (si comprometen una máquina)
+- **web:** contenida (requisito 7). Solo puede hablar con app:3000, donde no existen rutas de administración;
+  no llega a MariaDB, ni al panel (8443), ni a SSH de app. Lo demuestran las capturas 17, 19 y 30.
+- **app:** es la pieza crítica. El atacante leería la BD, pero la cuenta de la aplicación solo tiene
+  `SELECT, INSERT` (no puede borrar ni modificar), el código es de root y el servicio no puede reescribirlo,
+  y, una vez quitada la salida TEMPORAL por NAT, el firewall de salida de app solo deja tráfico ya establecido
+  (no puede abrir conexiones nuevas hacia fuera).
+- **admin:** tiene la clave SSH y la CA, así que quien la controle administra todo. Por eso admin no expone
+  ningún servicio, solo está en la red de gestión y nadie puede conectarse a ella.
+
+### Puntos únicos de fallo y mejoras fuera del alcance
+app (API + BD en la misma VM) y el PC anfitrión. Para quitarlos harían falta una segunda web tras un balanceador,
+réplica de MariaDB en otra máquina, copias automáticas (`mysqldump` diario desde admin por SSH) y
+monitorización que consulte `/api/admin/salud` desde la red de gestión. Se dejan como propuesta: la
+práctica pide dos capas y el valor está en que los fallos que sí pueden ocurrir aquí se detectan y se recuperan solos.
+
+Cambios hechos a raíz de este análisis:
+1. Reinicio automático de Nginx en web y en app (drop-in de systemd).
+2. `/api/admin/salud`, que comprueba la BD. Solo existe en la escucha de administración
+   (127.0.0.1:3001 y panel con certificado), así que desde web no se puede consultar el estado interno.
+   Tiene tests en `separacion-admin.test.js`.
