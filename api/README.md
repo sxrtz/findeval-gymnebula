@@ -32,6 +32,7 @@ cd api
 npm install
 # importar la BD:
 C:\xampp\mysql\bin\mysql.exe -u root < setup.sql
+C:\xampp\mysql\bin\mysql.exe -u root < setup-usuario.sql   # usuario de BD de la API
 npm start        # API en http://localhost:3000
 # el front: servir la carpeta web/ con el servidor que toque (Apache/Nginx/… en el despliegue del trabajo)
 ```
@@ -58,3 +59,10 @@ Usuarios de prueba: `marta@demo.cloud` / `Gest2026` (admin) · `lucia@demo.cloud
 - El front guarda el token del navegador para que el socio no vuelva a hacer login en cada visita.
 - La API vive en el host que toque según el despliegue: en el arranque por defecto escucha en
   `localhost:3000`.
+
+## Cambios del fork (práctica)
+
+- La app está en `app.js` (`crearApp`) y el arranque en `server.js`.
+- Tests: `npm test` (sin BD) y `npm run test:bd` (con MySQL). Ver `../docs/TESTS.md`.
+- Front + proxy: `../deploy/nginx/gymnebula-dev.conf`; el front llama a `/api` en el mismo origen.
+- Vulnerabilidades conocidas y aún sin corregir: `../docs/VULNERABILIDADES.md`.
