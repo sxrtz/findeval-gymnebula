@@ -37,7 +37,9 @@ npm start        # API en http://localhost:3000
 # el front: servir la carpeta web/ con el servidor que toque (Apache/Nginx/… en el despliegue del trabajo)
 ```
 
-Usuarios de prueba: `marta@demo.cloud` / `Gest2026` (admin) · `lucia@demo.cloud` / `123456` (cliente).
+Usuarios de prueba: los crea `setup.sql` (solo para el laboratorio). Sus contraseñas **no se
+publican aquí** (V17): se facilitan por un canal aparte. En un entorno real se forzaría un cambio
+de contraseña en el primer inicio de sesión.
 
 ## Superficie de la API
 
