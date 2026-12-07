@@ -1,0 +1,14 @@
+Evidencia (estado original + solo el arreglo de config.js: commit "fix(api): quitar la cabecera <?php de config.js")
+Escenario: el usuario de BD 'gymnebula' no existe todavía.
+$ node server.js &  ;  curl -s localhost:3000/api/clases
+-> curl no recibe respuesta y el proceso Node termina:
+
+Error: Access denied for user 'gymnebula'@'localhost'
+    at PromisePool.query (.../node_modules/mysql2/promise.js:341:22)
+    at .../api/server.js:67:29
+  code: 'ER_ACCESS_DENIED_NO_PASSWORD_ERROR', errno: 1698, sqlState: '28000'
+Node.js v22.23.5
+
+Conclusión: en Express 4 una promesa rechazada dentro de un handler async no llega
+al middleware de errores; es un "unhandledRejection" y Node 15+ mata el proceso.
+Cualquier fallo de BD (o una petición que lo provoque) tumba la API entera (DoS).

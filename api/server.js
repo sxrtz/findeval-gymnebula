@@ -39,10 +39,13 @@ function auth(req, res, next) {
 
 const HASH = p => crypto.createHash('md5').update(String(p)).digest('hex');
 
+// Express 4 no captura promesas rechazadas: sin esto un fallo de BD tumba el proceso
+const asyncHandler = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
 app.get('/api/salud', (req, res) => res.json({ ok: true, servicio: 'gymnebula-api' }));
 
 // Registro de clientes nuevos desde la app
-app.post('/api/registro', async (req, res) => {
+app.post('/api/registro', asyncHandler(async (req, res) => {
   const { email, password, nombre, role } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Faltan email o password' });
   const [existe] = await db.query('SELECT id FROM usuarios WHERE email = ?', [email]);
@@ -51,9 +54,9 @@ app.post('/api/registro', async (req, res) => {
   await db.query('INSERT INTO usuarios (email, password, nombre, role) VALUES (?,?,?,?)',
     [email, HASH(password), nombre || '', rolFinal]);
   res.status(201).json({ ok: true });
-});
+}));
 
-app.post('/api/login', async (req, res) => {
+app.post('/api/login', asyncHandler(async (req, res) => {
   const { email, password } = req.body || {};
   const [filas] = await db.query('SELECT id, email, nombre, role, password FROM usuarios WHERE email = ?', [email]);
   const u = filas[0];
@@ -61,20 +64,20 @@ app.post('/api/login', async (req, res) => {
   const token = jwt.sign({ sub: u.id, email: u.email, nombre: u.nombre, role: u.role },
     CONFIG.JWT_SECRET, { expiresIn: '24h' });
   res.json({ token, usuario: { id: u.id, nombre: u.nombre, role: u.role } });
-});
+}));
 
-app.get('/api/clases', async (req, res) => {
+app.get('/api/clases', asyncHandler(async (req, res) => {
   const [clases] = await db.query('SELECT id, nombre, aforo, plazas_libres, horario FROM clases ORDER BY horario');
   res.json(clases);
-});
+}));
 
-app.post('/api/reservar', auth, async (req, res) => {
+app.post('/api/reservar', auth, asyncHandler(async (req, res) => {
   const claseId = Number(req.body && req.body.clase_id);
   const [ok] = await db.query('INSERT INTO reservas (usuario_id, clase_id) VALUES (?,?)', [req.user.sub, claseId]);
   res.status(201).json({ id: ok.insertId });
-});
+}));
 
-app.get('/api/reservas/:id', auth, async (req, res) => {
+app.get('/api/reservas/:id', auth, asyncHandler(async (req, res) => {
   const [filas] = await db.query(
     'SELECT r.id, r.clase_id, c.nombre, c.horario, r.usuario_id, u.email FROM reservas r ' +
     'JOIN clases c ON c.id = r.clase_id JOIN usuarios u ON u.id = r.usuario_id WHERE r.id = ?',
@@ -82,7 +85,7 @@ app.get('/api/reservas/:id', auth, async (req, res) => {
   );
   if (!filas.length) return res.status(404).json({ error: 'Reserva no encontrada' });
   res.json(filas[0]);
-});
+}));
 
 // Diploma personalizado para la pared del gimnasio
 app.get('/api/diploma', (req, res) => {
