@@ -106,7 +106,7 @@ Nginx 1.24 (Ubuntu) escuchando **solo en 192.168.50.10** (nunca en interna ni ge
 | Información expuesta | `server_tokens off`; se oculta `X-Powered-By` de Express |
 | Índices | `autoindex off`; ficheros ocultos (`.git`, `.env`) devuelven 404 |
 | Métodos | Solo GET, HEAD y POST; el resto 405 |
-| Timeouts | cabecera/cuerpo/envío 10 s, keepalive 15 s, proxy 5/15 s (slowloris) |
+| Timeouts | cabecera/cuerpo/envío 10 s a nivel http (también en el puerto 80), keepalive 15 s, proxy 5/15 s (slowloris) |
 | Tamaños | `client_max_body_size 16k` (413 si se supera) |
 | Cabeceras de seguridad | HSTS, CSP, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy |
 | TLS | Solo TLS 1.2 y 1.3; HTTP (80) solo redirige a HTTPS |
@@ -144,3 +144,12 @@ presentes, `/api/clases` vía proxy, `/api/admin/` 404, PUT 405, `.git` 404, log
 
 Probado en local (Nginx 1.24): sin certificado -> 400; certificado de otra CA -> 400; con el
 certificado bueno -> panel, login de admin e ingresos; rutas públicas a través del panel -> 404.
+
+### Pruebas del bastionado
+- `infra/pruebas/bastionado-web.ps1` (desde el PC, red externa): redirección, métodos, ficheros ocultos,
+  admin 404, versión oculta, X-Powered-By, límite de cuerpo, límite de login y cabeceras.
+- `infra/pruebas/bastionado-web-local.sh` (en web): TLS 1.1 rechazado, TLS 1.2/1.3, timeout de conexión
+  muda en 80 y 443, y logs.
+- Hallazgo al preparar las pruebas: los timeouts estaban solo en el server de 443, así que el de 80
+  esperaba los 60 s por defecto a una conexión muda. Se movieron al nivel http (`nginx-global.conf`):
+  ahora ambos puertos cortan a los 10 s.
