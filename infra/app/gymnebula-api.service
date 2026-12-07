@@ -12,6 +12,10 @@ User=gymnebula
 Group=gymnebula
 WorkingDirectory=/opt/gymnebula/api
 Environment=NODE_ENV=production
+# API pública solo en la IP interna (la que usa Nginx de web); rutas /api/admin aparte en 127.0.0.1:3001
+Environment=SEPARAR_ADMIN=1
+Environment=API_HOST=10.0.20.20
+Environment=ADMIN_PUERTO=3001
 ExecStart=/usr/local/bin/node server.js
 Restart=on-failure
 RestartSec=3

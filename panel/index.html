@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><title>GymNebula — Administración</title><link rel="stylesheet" href="style.css"></head>
+<body>
+  <h1>GymNebula · Administración</h1>
+  <p class="sub">Solo accesible desde la red de gestión y con certificado de cliente</p>
+  <form id="form-login">
+    <input id="email" type="email" placeholder="email" autocomplete="username" required>
+    <input id="pass" type="password" placeholder="clave" autocomplete="current-password" required>
+    <button type="submit">Entrar</button>
+  </form>
+  <div id="zona-admin" hidden>
+    <h3 id="hola"></h3>
+    <button id="btn-ingresos">Ver ingresos</button>
+    <button id="btn-salir">Salir</button>
+    <pre id="salida"></pre>
+  </div>
+  <p id="msg"></p>
+  <script src="panel.js"></script>
+</body>
+</html>

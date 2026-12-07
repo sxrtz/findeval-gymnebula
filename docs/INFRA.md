@@ -32,6 +32,8 @@ renombran por su función (`externa`, `interna`, `gestion`).
 | F4 | admin 10.0.99.5 | web 10.0.99.10 | TCP 22 | Administración por SSH (solo clave) |
 | F5 | admin 10.0.99.5 | app 10.0.99.20 | TCP 22 | Administración por SSH (solo clave) |
 | F6 | admin 10.0.99.5 | web / app | ICMP echo | Diagnóstico |
+| F7 | admin 10.0.99.5 | app 10.0.99.20 | TCP 8443 | Panel de administración (HTTPS + certificado de cliente) |
+| — | Nginx del panel (app) | API de admin (app) | 127.0.0.1:3001 | Local; solo login y /api/admin |
 | — | API (app) | MySQL (app) | 127.0.0.1:3306 | Local; MySQL no escucha en la red |
 
 ## Justificación de las decisiones
@@ -121,3 +123,24 @@ se quitará al corregir el front en el fork.
 Probado en local antes de subirlo (Nginx 1.24 + Node 26 + MariaDB 10.11): 80->301, cabeceras
 presentes, `/api/clases` vía proxy, `/api/admin/` 404, PUT 405, `.git` 404, login 429 a partir del
 7.º intento, TLS 1.1 rechazado, cuerpo de 40 KB -> 413.
+
+## Panel de administración (requisitos 4, 6 y 7)
+
+- **Dónde:** Nginx en **app**, escuchando solo en **10.0.99.20:8443** (red de gestión). Firewall de app:
+  8443 solo desde admin (F7). Ficheros: `panel/` (front sin código inline), `infra/app/nginx-panel.conf`,
+  `infra/app/desplegar-panel.sh`.
+- **Verificación adicional: certificado de cliente (mTLS).** Nginx exige un certificado firmado por la
+  CA del laboratorio antes de servir nada; sin él responde `400 No required SSL certificate was sent`
+  y **no se ve ni la página de login**. Después, el login normal de la API (rol admin).
+  Se elige mTLS frente a una contraseña extra (HTTP Basic) porque no se puede adivinar por fuerza bruta,
+  va ligado a una máquina concreta y se comprueba en el propio TLS, antes de llegar a la aplicación.
+- **CA del laboratorio en admin** (`infra/admin/crear-pki.sh`): la clave de la CA nunca sale de admin;
+  a app solo se le envía su certificado de servidor y la parte pública de la CA.
+- **Separación de rutas en la API** (cambio en el fork): en producción la API levanta dos escuchas.
+  La pública (10.0.20.20:3000, la que usa Nginx de web) **no tiene** rutas `/api/admin`; la de
+  administración solo escucha en **127.0.0.1:3001** y solo tiene login y `/api/admin`. Así, si
+  comprometen web, no hay ninguna ruta de administración a la que llegar (requisito 7), y además Nginx
+  de web devuelve 404 para `/api/admin/`.
+
+Probado en local (Nginx 1.24): sin certificado -> 400; certificado de otra CA -> 400; con el
+certificado bueno -> panel, login de admin e ingresos; rutas públicas a través del panel -> 404.
