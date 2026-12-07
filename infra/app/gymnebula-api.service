@@ -16,6 +16,9 @@ Environment=NODE_ENV=production
 Environment=SEPARAR_ADMIN=1
 Environment=API_HOST=10.0.20.20
 Environment=ADMIN_PUERTO=3001
+# (V8) Secretos (JWT_SECRET, DB_PASSWORD) fuera del código, en un fichero root:gymnebula 640 que
+# genera el despliegue y no está en Git.
+EnvironmentFile=/etc/gymnebula/api.env
 ExecStart=/usr/local/bin/node server.js
 Restart=on-failure
 RestartSec=3
