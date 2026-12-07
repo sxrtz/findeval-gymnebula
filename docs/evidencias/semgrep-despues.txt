@@ -1,0 +1,34 @@
+# Semgrep sobre el código CORREGIDO (mismas reglas que semgrep-inicial.txt).
+# De 8 hallazgos a 3, y los 3 son falsos positivos (ver informe.md): CSRF (API sin cookies,
+# JWT por cabecera), raw-html-format (el texto ya se escapa con escapar()), prompt() (aviso de estilo).
+# Fecha: 2026-12-07.
+
+                   
+                   
+┌─────────────────┐
+│ 3 Code Findings │
+└─────────────────┘
+              
+    api/app.js
+     ❱ javascript.express.security.audit.express-check-csurf-middleware-usage
+          ❰❰ Blocking ❱❱
+          A CSRF middleware was not detected in your express application. Ensure you are either using one such
+          as `csurf` or `csrf` (see rule references) and/or you are properly doing CSRF validation in your    
+          routes with a token or cookies.                                                                     
+                                                                                                              
+           47┆ const app = express();
+   
+    ❯❱ javascript.express.security.injection.raw-html-format
+          ❰❰ Blocking ❱❱
+          User data flows into the host portion of this manually-constructed HTML. This can introduce a Cross-
+          Site-Scripting (XSS) vulnerability if this comes from user-provided input. Consider using a         
+          sanitization library such as DOMPurify to sanitize the HTML within.                                 
+                                                                                                              
+          148┆ res.type('html').send('<h2>Diploma ' + texto + '</h2><p>Emitido por GymNebula</p>');
+              
+    web/app.js
+    ❯❱ javascript.lang.best-practice.javascript-prompt
+          ❰❰ Blocking ❱❱
+          found prompt() call; should this be in production code?
+                                                                 
+          101┆ const t = prompt('Texto del diploma');
