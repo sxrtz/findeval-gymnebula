@@ -1,0 +1,11 @@
+# Red de la VM admin (red de gestión): desde aquí se administran web (.10) y app (.20).
+network:
+  version: 2
+  ethernets:
+    gestion:
+      renderer: NetworkManager
+      match: {macaddress: "00:0c:29:b6:df:4e"}
+      set-name: gestion
+      dhcp4: false
+      accept-ra: false
+      addresses: [10.0.99.5/24]
