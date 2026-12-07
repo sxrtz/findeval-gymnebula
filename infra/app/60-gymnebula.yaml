@@ -1,0 +1,16 @@
+# Red de la VM app (capa interna). Tarjetas identificadas por MAC y renombradas por función.
+network:
+  version: 2
+  ethernets:
+    interna:            # LAN segment interna: solo habla con Nginx (web = 10.0.20.10)
+      match: {macaddress: "00:0c:29:98:64:66"}
+      set-name: interna
+      dhcp4: false
+      accept-ra: false
+      addresses: [10.0.20.20/24]
+    gestion:            # LAN segment gestion: SSH desde admin (10.0.99.5)
+      match: {macaddress: "00:0c:29:98:64:70"}
+      set-name: gestion
+      dhcp4: false
+      accept-ra: false
+      addresses: [10.0.99.20/24]
