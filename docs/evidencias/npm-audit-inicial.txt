@@ -1,3 +1,7 @@
+# npm audit --omit=dev  (solo dependencias de producción)
+# Fecha: 2026-12-07 — código del fork ANTES de corregir; node v22.23.5, npm 10.9.9
+# Resumen: 11 vulnerabilidades en prod (2 críticas, 5 high, 4 low). La suite de tests (jest, etc.) aporta más, pero no se despliega.
+
 # npm audit report
 
 body-parser  <=1.20.8
