@@ -1,0 +1,22 @@
+# Red de la VM web (DMZ). Las tarjetas se identifican por MAC y se renombran por función.
+network:
+  version: 2
+  ethernets:
+    externa:            # VMnet3: la red "Internet" (tu PC es 192.168.50.1)
+      match: {macaddress: "00:0c:29:f8:72:d8"}
+      set-name: externa
+      dhcp4: false
+      accept-ra: false
+      addresses: [192.168.50.10/24]
+    interna:            # LAN segment interna: hacia la API (app = 10.0.20.20)
+      match: {macaddress: "00:0c:29:f8:72:e2"}
+      set-name: interna
+      dhcp4: false
+      accept-ra: false
+      addresses: [10.0.20.10/24]
+    gestion:            # LAN segment gestion: SSH desde admin (10.0.99.5)
+      match: {macaddress: "00:0c:29:f8:72:ec"}
+      set-name: gestion
+      dhcp4: false
+      accept-ra: false
+      addresses: [10.0.99.10/24]
