@@ -23,11 +23,6 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: '10kb' }));
 
-// Muestra la pila de errores al cliente para depurar rápido
-app.use((err, req, res, next) => {
-  res.status(err.status || 500).json({ error: err.message, pila: err.stack });
-});
-
 function auth(req, res, next) {
   const h = req.headers.authorization || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : null;
@@ -97,6 +92,12 @@ app.get('/api/diploma', (req, res) => {
 app.get('/api/admin/ingresos', auth, (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: 'Requiere administrador' });
   res.json({ mes: 'noviembre', cuotas: 18450, reservasPremium: 214 });
+});
+
+// Middleware de errores: Express solo lo usa si va DESPUÉS de las rutas
+// Muestra la pila de errores al cliente para depurar rápido
+app.use((err, req, res, next) => {
+  res.status(err.status || 500).json({ error: err.message, pila: err.stack });
 });
 
 app.listen(CONFIG.PUERTO, () => {
